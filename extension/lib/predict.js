@@ -285,7 +285,7 @@
   }
 
   function incidentLine(label) {
-    return "Storm warning: " + label + " has a major incident. Replies may be slower.";
+    return "Storm warning: " + label + " has a major incident.";
   }
 
   // ---- status.claude.com ----
@@ -327,10 +327,17 @@
     return components.some((c) => n.startsWith(c));
   }
 
+  // Incidents about one optional feature (a connector, an integration, MCP,
+  // a sign-in provider) do not slow chat replies, and can stay open for a day
+  // or more (12 Nov 2026: a 28 h Microsoft 365 connector incident, tagged
+  // claude.ai, showed the warning all day). They never raise the warning.
+  const FEATURE_ONLY = /connector|integration|\bmcp\b|extension|sign[ -]?in|log[ -]?in/i;
+
   function incidentFromSummary(summary, components) {
     components = components || WEB_COMPONENTS;
     for (const inc of (summary && summary.incidents) || []) {
       if (inc.status === "resolved" || inc.status === "postmortem") continue;
+      if (FEATURE_ONLY.test(String(inc.name || ""))) continue;
       if (MAJOR_IMPACTS.indexOf(String(inc.impact || "").toLowerCase()) < 0) continue;
       if ((inc.components || []).some((c) => relevant(c.name, components))) {
         return inc.name || "an active incident";

@@ -88,7 +88,7 @@ test("done line says where the reply landed", () => {
   assert.equal(T.doneLine(90, 450, band), "Done in 1:30, 450 words · longer than the forecast (20s–1m)");
   assert.equal(T.doneLine(5, 1, band), "Done in 0:05, 1 word · quicker than the forecast (20s–1m)");
   assert.equal(T.doneLine(42, 450, null), "Done in 0:42, 450 words");
-  assert.equal(T.incidentLine("Claude"), "Storm warning: Claude has a major incident. Replies may be slower.");
+  assert.equal(T.incidentLine("Claude"), "Storm warning: Claude has a major incident.");
 });
 
 test("claude.ai incident reported, Console-only incident ignored", () => {
@@ -100,6 +100,8 @@ test("claude.ai incident reported, Console-only incident ignored", () => {
   assert.equal(T.incidentFromSummary(web), "Elevated errors on claude.ai");
   const minor = { incidents: [{ name: "Slow claude.ai", status: "identified", impact: "minor",
     components: [{ name: "claude.ai" }] }], components: [] };
+  assert.equal(T.incidentFromSummary({ incidents: [{ name: "Elevated errors affecting the Microsoft 365 connector",
+    status: "investigating", impact: "major", components: [{ name: "claude.ai" }] }] }), null);
   assert.equal(T.incidentFromSummary(minor), null);
   const degraded = { incidents: [], components: [{ name: "claude.ai", status: "degraded_performance" }] };
   assert.equal(T.incidentFromSummary(degraded), null);

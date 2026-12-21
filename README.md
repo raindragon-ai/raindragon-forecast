@@ -258,9 +258,9 @@ name, because they never appear on screen.
 
 | Part | Folder | Version |
 | :- | :- | :- |
-| Claude Code plugin | `plugin/` | 0.2.1 |
-| Chrome extension | `extension/` | 0.2.1 |
-| Codex CLI and Gemini CLI hooks | `plugin/scripts/` | 0.2.1 |
+| Claude Code plugin | `plugin/` | 0.2.2 |
+| Chrome extension | `extension/` | 0.2.2 |
+| Codex CLI and Gemini CLI hooks | `plugin/scripts/` | 0.2.2 |
 
 ## Develop
 

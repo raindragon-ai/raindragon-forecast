@@ -1,7 +1,11 @@
 // Live status line for RainDragon Forecast: a running clock next to the range, e.g.
 //   ☊☋ 0:42 ▕──●─────▏ clear · 40s–3m
 // The bar runs from 0 to the top of the range and the dot is the clock.
-// in Claude Code's status line while a turn runs; cleared when it ends.
+// in the row above the prompt while a turn runs; gone when it ends.
+//
+// That row, not $.ui.status: Claude Code draws a plugin's status text as a
+// yellow notice with a warning sign, and CLAIMS.md keeps yellow for "running
+// long" and red for the storm warning.
 //
 // Nothing is estimated here. The UserPromptSubmit hook (scripts/raindragon_eta_hook.py)
 // has already worked out the band before `turn.start` fires and saved it in
@@ -60,19 +64,29 @@ export function fullBar(): string {
   return '▕' + '─'.repeat(BAR_CELLS) + '▏●'
 }
 
-export function line(p: Pending, elapsedMs: number): string {
+export type Tone = 'normal' | 'long' | 'storm'
+export type Part = { text: string; tone: Tone }
+
+export function parts(p: Pending, elapsedMs: number): Part[] {
   const mark = p.mark ?? '☊☋ '
   const s = elapsedMs / 1000
   let text = `${mark}${clock(elapsedMs)}`
+  let tone: Tone = 'normal'
   if (p.low != null && p.high != null) {
     const lo = duration(p.low), hi = duration(p.high)
     const range = lo === hi ? lo : `${lo}–${hi}`
+    if (s > p.high) tone = 'long'
     text += s > p.high ? ` ${fullBar()} running long · forecast was ${range}` : ` ${bar(s, p.high)} clear · ${range}`
   } else {
     text += ` · learning your pace (${p.learned ?? 0}/${MIN_READY})`
   }
-  if (p.incident) text += ' · storm warning'
-  return text
+  const out: Part[] = [{ text, tone }]
+  if (p.incident) out.push({ text: ' · storm warning', tone: 'storm' })
+  return out
+}
+
+export function line(p: Pending, elapsedMs: number): string {
+  return parts(p, elapsedMs).map(x => x.text).join('')
 }
 
 export function safeSession(id: string): string {
@@ -84,6 +98,21 @@ export const register: Register = on => {
   // Bumped whenever a turn starts or ends. A tick checks it after its await,
   // so one already in flight when the turn ends cannot redraw a stale clock.
   let turn = 0
+  // What the row shows now; undefined between turns.
+  let shown: Part[] | undefined
+  // Whether Claude Code has asked for the row. A client that never does gets
+  // the plain status text after a few ticks instead of no clock.
+  let hasRow = false
+
+  on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => {
+    hasRow = true
+    if (shown === undefined || e.props.hasSurvey) return next(e)
+    const { Text } = $.ui.resolve(e)
+    const drawn = shown.map(x =>
+      x.tone === 'normal' ? h(Text, { dimColor: true }, x.text)
+        : h(Text, { color: x.tone === 'long' ? 'warning' : 'error' }, x.text))
+    return h(Text, { wrap: 'truncate' }, ...drawn)
+  })
 
   on('turn.start', async ($, e, next) => {
     const result = await next(e)
@@ -98,9 +127,13 @@ export const register: Register = on => {
       const p = JSON.parse(await $.fs.read(`${dir}/pending/${sid}`)) as Pending
       if (typeof p.start !== 'number') return result
       const startMs = p.start * 1000
+      let ticks = 0
       const show = async () => {
         const now = await $.clock.now()
-        if (mine === turn) $.ui.status(line(p, now - startMs))
+        if (mine !== turn) return
+        shown = parts(p, now - startMs)
+        $.ui.invalidate('ui.render')
+        if (!hasRow && ++ticks > 3) $.ui.status(line(p, now - startMs))
       }
       if (mine !== turn) return result
       await show()
@@ -116,6 +149,8 @@ export const register: Register = on => {
       turn += 1
       tick?.cancel()
       tick = undefined
+      shown = undefined
+      $.ui.invalidate('ui.render')
       $.ui.status(undefined)
     }
     return next(e)
@@ -125,6 +160,7 @@ export const register: Register = on => {
     turn += 1
     tick?.cancel()
     tick = undefined
+    shown = undefined
     $.ui.status(undefined)
     return next(e)
   })
